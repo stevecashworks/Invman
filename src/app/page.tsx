@@ -21,6 +21,10 @@ import {
   inputClass,
   labelClass,
 } from '@/components/ui/DataPrimitives';
+import { SearchableSelect } from '@/components/ui/SearchableSelect';
+
+const CURRENCY_OPTIONS = CURRENCIES.map((c) => ({ value: c.code, label: c.label, searchText: c.code }));
+const TIMEZONE_OPTIONS = TIMEZONES.map((tz) => ({ value: tz, label: tz }));
 
 export default function HomePage() {
   const router = useRouter();
@@ -348,30 +352,30 @@ export default function HomePage() {
 
                   <div>
                     <label className={labelClass} htmlFor="biz-currency">Primary currency</label>
-                    <select
+                    <SearchableSelect
                       id="biz-currency"
+                      options={CURRENCY_OPTIONS}
                       value={currency}
-                      onChange={(e) => setCurrency(e.target.value)}
-                      className={inputClass}
-                    >
-                      {CURRENCIES.map((c) => (
-                        <option key={c.code} value={c.code}>{c.label}</option>
-                      ))}
-                    </select>
+                      onChange={setCurrency}
+                      placeholder="Select currency..."
+                      searchPlaceholder="Search currency code or name..."
+                      emptyMessage="No matching currencies"
+                      minDropdownWidth={240}
+                    />
                   </div>
 
                   <div>
                     <label className={labelClass} htmlFor="biz-timezone">Timezone</label>
-                    <select
+                    <SearchableSelect
                       id="biz-timezone"
+                      options={TIMEZONE_OPTIONS}
                       value={timezone}
-                      onChange={(e) => setTimezone(e.target.value)}
-                      className={inputClass}
-                    >
-                      {TIMEZONES.map((tz) => (
-                        <option key={tz} value={tz}>{tz}</option>
-                      ))}
-                    </select>
+                      onChange={setTimezone}
+                      placeholder="Select timezone..."
+                      searchPlaceholder="Search city or region..."
+                      emptyMessage="No matching timezones"
+                      minDropdownWidth={240}
+                    />
                   </div>
 
                   <div>

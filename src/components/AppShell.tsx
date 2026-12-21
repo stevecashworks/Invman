@@ -18,12 +18,12 @@ import {
   LogOut,
   Menu,
   X,
-  ChevronDown,
   CreditCard,
   AlertTriangle,
 } from 'lucide-react';
 import { useAuth } from './AuthProvider';
 import { ThemeToggle } from './ThemeProvider';
+import { SearchableSelect } from './ui/SearchableSelect';
 import { ROLE_LABELS, type Permission } from '@/lib/permissions';
 import type { ComputedSubscriptionState } from '@/lib/billingTypes';
 
@@ -151,21 +151,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="px-4 py-3.5 border-b border-[#1E293B] shrink-0">
           <div className="text-xs text-slate-400 mb-1">Workspace</div>
           {memberships.length > 1 ? (
-            <div className="relative">
-              <select
-                value={activeBusiness.id}
-                onChange={(e) => void switchBusiness(e.target.value)}
-                aria-label="Switch business workspace"
-                className="w-full appearance-none rounded-lg bg-[#1E293B] border border-slate-700 px-3 py-1.5 pr-8 text-sm font-medium text-white focus:outline-none focus:border-blue-500 cursor-pointer"
-              >
-                {memberships.map((m) => (
-                  <option key={m.businessId} value={m.businessId}>
-                    {m.businessName}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-            </div>
+            <SearchableSelect
+              variant="sidebar"
+              value={activeBusiness.id}
+              onChange={(nextId) => void switchBusiness(nextId)}
+              options={memberships.map((m) => ({
+                value: m.businessId,
+                label: m.businessName,
+                sublabel: ROLE_LABELS[m.role],
+              }))}
+              placeholder="Select workspace..."
+              searchPlaceholder="Search workspaces..."
+              emptyMessage="No matching workspaces"
+              ariaLabel="Switch business workspace"
+              minDropdownWidth={224}
+            />
           ) : (
             <div className="text-sm font-medium text-white truncate">{activeBusiness.name}</div>
           )}

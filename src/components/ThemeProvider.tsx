@@ -16,22 +16,16 @@ const ThemeContext = createContext<ThemeContextValue | null>(null);
 const STORAGE_KEY = 'invman-theme';
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setThemeState] = useState<Theme>('light');
+  const [theme, setThemeState] = useState<Theme>('dark');
 
   useEffect(() => {
     try {
       const saved = window.localStorage.getItem(STORAGE_KEY);
-      if (saved === 'dark' || saved === 'light') {
-        setThemeState(saved);
-        document.documentElement.classList.toggle('dark', saved === 'dark');
-        return;
-      }
-      const prefersDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches;
-      const initial: Theme = prefersDark ? 'dark' : 'light';
+      const initial: Theme = saved === 'light' ? 'light' : 'dark';
       setThemeState(initial);
       document.documentElement.classList.toggle('dark', initial === 'dark');
     } catch {
-      // Ignore storage errors in restricted contexts
+      document.documentElement.classList.add('dark');
     }
   }, []);
 
@@ -69,8 +63,8 @@ export function useTheme(): ThemeContextValue {
   const ctx = useContext(ThemeContext);
   if (!ctx) {
     return {
-      theme: 'light',
-      isDark: false,
+      theme: 'dark',
+      isDark: true,
       setTheme: () => {},
       toggleTheme: () => {},
     };

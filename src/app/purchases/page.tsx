@@ -38,6 +38,7 @@ import {
   inputClass,
   labelClass,
 } from '@/components/ui/DataPrimitives';
+import { SearchableSelect } from '@/components/ui/SearchableSelect';
 
 interface PoLine {
   productId: string;
@@ -289,6 +290,30 @@ export default function PurchasesPage() {
     );
   }, [suppliers, search]);
 
+  const supplierOptions = useMemo(
+    () =>
+      suppliers.map((s) => ({
+        value: s.id,
+        label: s.name,
+        sublabel: [s.contactName, s.phone, s.email].filter(Boolean).join(' · ') || undefined,
+        meta: s.outstandingBalance > 0 ? `Due ${formatMoney(s.outstandingBalance, currency)}` : undefined,
+        searchText: s.address || '',
+      })),
+    [suppliers, currency]
+  );
+
+  const productOptions = useMemo(
+    () =>
+      products.map((p) => ({
+        value: p.id,
+        label: p.name,
+        sublabel: `${p.sku} · ${formatNumber(p.stockQty)} ${p.unit} on hand`,
+        meta: formatMoney(p.costPrice, currency),
+        searchText: `${p.barcode || ''} ${p.category || ''} ${p.variantLabel || ''}`,
+      })),
+    [products, currency]
+  );
+
   return (
     <AppShell>
       {!can('purchases.view') ? (
@@ -510,11 +535,16 @@ export default function PurchasesPage() {
               <div className="grid sm:grid-cols-2 gap-4">
                 <div>
                   <label className={labelClass} htmlFor="po-sup">Supplier</label>
-                  <select id="po-sup" required value={poSupplierId} onChange={(e) => setPoSupplierId(e.target.value)} className={inputClass}>
-                    {suppliers.map((s) => (
-                      <option key={s.id} value={s.id}>{s.name}</option>
-                    ))}
-                  </select>
+                  <SearchableSelect
+                    id="po-sup"
+                    options={supplierOptions}
+                    value={poSupplierId}
+                    onChange={setPoSupplierId}
+                    placeholder="Select supplier..."
+                    searchPlaceholder="Search supplier, contact, email..."
+                    emptyMessage="No matching suppliers"
+                    minDropdownWidth={280}
+                  />
                 </div>
                 <div>
                   <label className={labelClass} htmlFor="po-date">Order date</label>
@@ -537,20 +567,21 @@ export default function PurchasesPage() {
                   <div key={idx} className="grid grid-cols-12 gap-2 items-end rounded-lg border border-[#E2E8F0] p-2.5">
                     <div className="col-span-12 sm:col-span-5">
                       <label className="block text-[11px] text-[#64748B] mb-1">Product</label>
-                      <select
+                      <SearchableSelect
+                        options={productOptions}
                         value={line.productId}
-                        onChange={(e) => {
-                          const prod = products.find((p) => p.id === e.target.value);
+                        onChange={(nextId) => {
+                          const prod = products.find((p) => p.id === nextId);
                           setPoLines((prev) =>
-                            prev.map((it, i) => (i === idx ? { ...it, productId: e.target.value, unitCost: String(prod?.costPrice || 0) } : it))
+                            prev.map((it, i) => (i === idx ? { ...it, productId: nextId, unitCost: String(prod?.costPrice || 0) } : it))
                           );
                         }}
-                        className={inputClass}
-                      >
-                        {products.map((p) => (
-                          <option key={p.id} value={p.id}>{p.name} ({p.sku})</option>
-                        ))}
-                      </select>
+                        placeholder="Select product..."
+                        searchPlaceholder="Search product name, SKU..."
+                        emptyMessage="No matching products"
+                        minDropdownWidth={320}
+                        ariaLabel={`Product for order line ${idx + 1}`}
+                      />
                     </div>
                     <div className="col-span-4 sm:col-span-2">
                       <label className="block text-[11px] text-[#64748B] mb-1">Qty</label>

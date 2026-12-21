@@ -47,7 +47,7 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${plusJakarta.variable} ${dmSans.variable} ${ibmMono.variable}`}
+      className={`dark ${plusJakarta.variable} ${dmSans.variable} ${ibmMono.variable}`}
     >
       <body className="min-h-screen bg-[#F7F8FA] text-[#0F172A] antialiased">
         <ThemeProvider>

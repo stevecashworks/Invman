@@ -48,6 +48,7 @@ import {
   inputClass,
   labelClass,
 } from '@/components/ui/DataPrimitives';
+import { SearchableSelect } from '@/components/ui/SearchableSelect';
 
 interface CartLine {
   productId: string;
@@ -197,14 +198,41 @@ export default function SalesPage() {
     [customers, selectedCustomerId]
   );
 
+  const productOptions = useMemo(
+    () =>
+      products.map((p) => ({
+        value: p.id,
+        label: p.name,
+        sublabel: `${p.sku} · ${formatNumber(p.stockQty)} ${p.unit} left`,
+        meta: formatMoney(p.sellingPrice, currency),
+        searchText: `${p.barcode || ''} ${p.category || ''} ${p.variantLabel || ''} ${p.location || ''}`,
+      })),
+    [products, currency]
+  );
+
   const customerLookup = useMemo(() => {
     const cleaned = collapseSpaces(customerInput);
     const normalized = normalizeCustomerName(cleaned);
     const isWalkIn = isWalkInName(cleaned);
 
-    const suggestions = normalized
-      ? customers.filter((c) => normalizeCustomerName(c.name).includes(normalized)).slice(0, 6)
-      : customers.slice(0, 6);
+    let suggestionsTotal = 0;
+    const suggestions: Customer[] = [];
+    if (!normalized) {
+      suggestionsTotal = customers.length;
+      suggestions.push(...customers.slice(0, 25));
+    } else {
+      const tokens = normalized.split(' ').filter(Boolean);
+      for (let i = 0; i < customers.length; i++) {
+        const c = customers[i];
+        const haystack = `${normalizeCustomerName(c.name)} ${(c.phone || '').toLowerCase()} ${(c.email || '').toLowerCase()}`;
+        if (tokens.every((t) => haystack.includes(t))) {
+          suggestionsTotal++;
+          if (suggestions.length < 25) {
+            suggestions.push(c);
+          }
+        }
+      }
+    }
 
     const exactMatches =
       !selectedCustomerId && !isWalkIn
@@ -224,6 +252,7 @@ export default function SalesPage() {
       cleaned,
       isWalkIn,
       suggestions,
+      suggestionsTotal,
       exactMatches,
       cleanedPrefix,
       prefixedName,
@@ -694,6 +723,11 @@ export default function SalesPage() {
                             )}
                           </button>
                         ))}
+                        {customerLookup.suggestionsTotal > customerLookup.suggestions.length && (
+                          <div className="px-3 py-1.5 text-[11px] text-[#64748B] bg-[#F8FAFC] border-t border-[#F1F5F9]">
+                            Showing top {customerLookup.suggestions.length} of {customerLookup.suggestionsTotal.toLocaleString()} matches — keep typing to narrow results
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
@@ -826,19 +860,20 @@ export default function SalesPage() {
                     <div key={idx} className="grid grid-cols-12 gap-2 items-end rounded-lg border border-[#E2E8F0] p-2.5">
                       <div className="col-span-12 sm:col-span-5">
                         <label className="block text-[11px] text-[#64748B] mb-1">Product</label>
-                        <select
+                        <SearchableSelect
+                          options={productOptions}
                           value={line.productId}
-                          onChange={(e) =>
-                            setCartLines((prev) => prev.map((it, i) => (i === idx ? { ...it, productId: e.target.value } : it)))
+                          onChange={(nextId) =>
+                            setCartLines((prev) =>
+                              prev.map((it, i) => (i === idx ? { ...it, productId: nextId } : it))
+                            )
                           }
-                          className={inputClass}
-                        >
-                          {products.map((p) => (
-                            <option key={p.id} value={p.id}>
-                              {p.name} — {formatMoney(p.sellingPrice, currency)} ({formatNumber(p.stockQty)} left)
-                            </option>
-                          ))}
-                        </select>
+                          placeholder="Select product..."
+                          searchPlaceholder="Search name, SKU, barcode..."
+                          emptyMessage="No matching products"
+                          minDropdownWidth={320}
+                          ariaLabel={`Product for line item ${idx + 1}`}
+                        />
                       </div>
                       <div className="col-span-4 sm:col-span-2">
                         <label className="block text-[11px] text-[#64748B] mb-1">Qty</label>

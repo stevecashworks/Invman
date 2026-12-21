@@ -27,6 +27,7 @@ import {
   inputClass,
   labelClass,
 } from '@/components/ui/DataPrimitives';
+import { SearchableSelect } from '@/components/ui/SearchableSelect';
 
 const PAGE_SIZE = 15;
 
@@ -196,6 +197,17 @@ export default function ProductsPage() {
     return Array.from(set).sort();
   }, [products]);
 
+  const categoryOptions = useMemo(
+    () => [
+      { value: 'all', label: 'All categories', meta: String(products.length) },
+      ...categories.map((c) => ({
+        value: c,
+        label: c,
+      })),
+    ],
+    [categories, products.length]
+  );
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return products
@@ -290,20 +302,21 @@ export default function ProductsPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <select
+              <SearchableSelect
+                options={categoryOptions}
                 value={categoryFilter}
-                onChange={(e) => {
-                  setCategoryFilter(e.target.value);
+                onChange={(nextVal) => {
+                  setCategoryFilter(nextVal || 'all');
                   setPage(1);
                 }}
-                className="rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs font-medium text-[#0F172A] focus:outline-none focus:border-[#1D4ED8]"
-                aria-label="Filter by category"
-              >
-                <option value="all">All categories</option>
-                {categories.map((c) => (
-                  <option key={c} value={c}>{c}</option>
-                ))}
-              </select>
+                placeholder="All categories"
+                searchPlaceholder="Search categories..."
+                emptyMessage="No matching categories"
+                size="sm"
+                className="w-44"
+                minDropdownWidth={220}
+                ariaLabel="Filter by category"
+              />
 
               <select
                 value={sortBy}

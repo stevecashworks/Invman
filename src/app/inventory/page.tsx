@@ -30,6 +30,7 @@ import {
   inputClass,
   labelClass,
 } from '@/components/ui/DataPrimitives';
+import { SearchableSelect } from '@/components/ui/SearchableSelect';
 
 export default function InventoryPage() {
   const { activeBusiness, actor, can } = useAuth();
@@ -77,6 +78,18 @@ export default function InventoryPage() {
   }, [loadData]);
 
   const activeProducts = useMemo(() => products.filter((p) => p.status === 'active'), [products]);
+
+  const productOptions = useMemo(
+    () =>
+      activeProducts.map((p) => ({
+        value: p.id,
+        label: p.name,
+        sublabel: `${p.sku} · ${formatNumber(p.stockQty)} ${p.unit} on hand`,
+        meta: p.location || undefined,
+        searchText: `${p.barcode || ''} ${p.category || ''} ${p.variantLabel || ''}`,
+      })),
+    [activeProducts]
+  );
 
   const valuation = useMemo(() => {
     const costValue = activeProducts.reduce((s, p) => s + Math.max(0, p.stockQty) * p.costPrice, 0);
@@ -435,19 +448,20 @@ export default function InventoryPage() {
             <form onSubmit={(e) => void handleSubmitMovement(e)} className="space-y-4">
               <div>
                 <label className={labelClass} htmlFor="mov-prod">Product</label>
-                <select
+                <SearchableSelect
                   id="mov-prod"
-                  required
+                  options={productOptions}
                   value={productId}
-                  onChange={(e) => setProductId(e.target.value)}
-                  className={inputClass}
-                >
-                  {activeProducts.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name} ({p.sku}) — {formatNumber(p.stockQty)} {p.unit} on hand
-                    </option>
-                  ))}
-                </select>
+                  onChange={(nextId) => {
+                    setProductId(nextId);
+                    const picked = activeProducts.find((p) => p.id === nextId);
+                    if (picked?.location) setLocation(picked.location);
+                  }}
+                  placeholder="Select product..."
+                  searchPlaceholder="Search product name, SKU, barcode..."
+                  emptyMessage="No matching products"
+                  minDropdownWidth={320}
+                />
               </div>
               <div className="grid sm:grid-cols-2 gap-4">
                 <div>

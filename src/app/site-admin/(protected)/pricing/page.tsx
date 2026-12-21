@@ -19,6 +19,9 @@ import {
   inputClass,
   labelClass,
 } from '@/components/ui/DataPrimitives';
+import { SearchableSelect } from '@/components/ui/SearchableSelect';
+
+const CURRENCY_OPTIONS = CURRENCIES.map((c) => ({ value: c.code, label: c.label, searchText: c.code }));
 
 export default function SiteAdminPricingPage() {
   const router = useRouter();
@@ -117,16 +120,16 @@ export default function SiteAdminPricingPage() {
           <section className="rounded-xl border border-[#E2E8F0] bg-white p-6 grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
               <label className={labelClass} htmlFor="cfg-currency">Platform currency</label>
-              <select
+              <SearchableSelect
                 id="cfg-currency"
+                options={CURRENCY_OPTIONS}
                 value={config.currency}
-                onChange={(e) => setConfig({ ...config, currency: e.target.value })}
-                className={inputClass}
-              >
-                {CURRENCIES.map((c) => (
-                  <option key={c.code} value={c.code}>{c.label}</option>
-                ))}
-              </select>
+                onChange={(nextCurrency) => setConfig({ ...config, currency: nextCurrency })}
+                placeholder="Select currency..."
+                searchPlaceholder="Search currency code or name..."
+                emptyMessage="No matching currencies"
+                minDropdownWidth={240}
+              />
             </div>
             <div>
               <label className={labelClass} htmlFor="cfg-trial">Free trial length (days)</label>

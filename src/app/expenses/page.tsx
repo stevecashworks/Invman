@@ -26,6 +26,7 @@ import {
   inputClass,
   labelClass,
 } from '@/components/ui/DataPrimitives';
+import { SearchableSelect } from '@/components/ui/SearchableSelect';
 
 const EXPENSE_CATEGORIES = [
   'Rent & Lease',
@@ -38,6 +39,12 @@ const EXPENSE_CATEGORIES = [
   'Software & Subscriptions',
   'Taxes & Licenses',
   'Miscellaneous',
+];
+
+const EXPENSE_CATEGORY_OPTIONS = EXPENSE_CATEGORIES.map((c) => ({ value: c, label: c }));
+const EXPENSE_FILTER_OPTIONS = [
+  { value: 'all', label: 'All categories' },
+  ...EXPENSE_CATEGORY_OPTIONS,
 ];
 
 export default function ExpensesPage() {
@@ -204,16 +211,18 @@ export default function ExpensesPage() {
                 className={`${inputClass} pl-9`}
               />
             </div>
-            <select
+            <SearchableSelect
+              options={EXPENSE_FILTER_OPTIONS}
               value={catFilter}
-              onChange={(e) => setCatFilter(e.target.value)}
-              className="rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs font-medium text-[#0F172A]"
-            >
-              <option value="all">All categories</option>
-              {EXPENSE_CATEGORIES.map((c) => (
-                <option key={c} value={c}>{c}</option>
-              ))}
-            </select>
+              onChange={(nextVal) => setCatFilter(nextVal || 'all')}
+              placeholder="All categories"
+              searchPlaceholder="Search categories..."
+              emptyMessage="No matching categories"
+              size="sm"
+              className="w-full sm:w-52"
+              minDropdownWidth={220}
+              ariaLabel="Filter by expense category"
+            />
           </div>
 
           {loading ? (
@@ -288,10 +297,17 @@ export default function ExpensesPage() {
             <form onSubmit={(e) => void handleSave(e)} className="space-y-4">
               <div className="grid sm:grid-cols-2 gap-3">
                 <div>
-                  <label className={labelClass}>Category</label>
-                  <select value={category} onChange={(e) => setCategory(e.target.value)} className={inputClass}>
-                    {EXPENSE_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-                  </select>
+                  <label className={labelClass} htmlFor="exp-cat">Category</label>
+                  <SearchableSelect
+                    id="exp-cat"
+                    options={EXPENSE_CATEGORY_OPTIONS}
+                    value={category}
+                    onChange={setCategory}
+                    placeholder="Select category..."
+                    searchPlaceholder="Search categories..."
+                    emptyMessage="No matching categories"
+                    minDropdownWidth={220}
+                  />
                 </div>
                 <div>
                   <label className={labelClass}>Expense date</label>
