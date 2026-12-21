@@ -1,0 +1,399 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Private user account profile storing active workspace selection and identity metadata.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 200 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "activeBusinessId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "UserMembership": {
+      "title": "User Workspace Membership Pointer",
+      "description": "Index document allowing a user to list only businesses they belong to.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "businessName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["owner", "admin", "manager", "sales", "inventory", "accountant"] },
+        "status": { "type": "string", "enum": ["active", "suspended"] },
+        "joinedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "businessName", "role", "status", "joinedAt"]
+    },
+    "Business": {
+      "title": "Business Tenant",
+      "description": "Root tenant workspace document holding configuration, currency, tax, and sequence counters.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "businessType": { "type": "string", "enum": ["retail", "wholesale", "distribution", "services", "manufacturing"] },
+        "email": { "type": "string", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 300 },
+        "currency": { "type": "string", "minLength": 3, "maxLength": 5 },
+        "timezone": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "taxName": { "type": "string", "maxLength": 40 },
+        "taxRate": { "type": "number" },
+        "invoicePrefix": { "type": "string", "minLength": 1, "maxLength": 12 },
+        "nextInvoiceSeq": { "type": "integer" },
+        "nextPurchaseSeq": { "type": "integer" },
+        "receiptFooter": { "type": "string", "maxLength": 300 },
+        "allowNegativeStock": { "type": "boolean" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "businessType", "currency", "timezone", "taxRate", "invoicePrefix", "nextInvoiceSeq", "nextPurchaseSeq", "allowNegativeStock", "ownerId", "createdAt", "updatedAt"]
+    },
+    "BusinessMember": {
+      "title": "Business Member & RBAC Assignment",
+      "description": "Authoritative tenant membership, role, and granular permission allowlist.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 200 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["owner", "admin", "manager", "sales", "inventory", "accountant"] },
+        "permissions": { "type": "array" },
+        "status": { "type": "string", "enum": ["active", "suspended"] },
+        "invitedBy": { "type": "string", "maxLength": 128 },
+        "inviteId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "businessId", "email", "displayName", "role", "permissions", "status", "createdAt", "updatedAt"]
+    },
+    "Invite": {
+      "title": "Employee Workspace Invitation",
+      "description": "Pending invitation mapping an email address to a tenant role and permission set.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "businessName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "role": { "type": "string", "enum": ["admin", "manager", "sales", "inventory", "accountant"] },
+        "permissions": { "type": "array" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "revoked"] },
+        "invitedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "businessName", "email", "role", "permissions", "status", "invitedBy", "createdAt", "updatedAt"]
+    },
+    "SkuRegistryEntry": {
+      "title": "SKU Uniqueness Lock",
+      "description": "Enforces per-business SKU uniqueness via deterministic document ID.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "productId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "sku": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "productId", "sku", "createdAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Catalog product item with SKU, pricing, stock level, threshold, and archival status.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "sku": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "barcode": { "type": "string", "maxLength": 64 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 600 },
+        "unit": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "variantLabel": { "type": "string", "maxLength": 80 },
+        "location": { "type": "string", "maxLength": 80 },
+        "costPrice": { "type": "number" },
+        "sellingPrice": { "type": "number" },
+        "stockQty": { "type": "number" },
+        "minStockThreshold": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "name", "sku", "category", "unit", "costPrice", "sellingPrice", "stockQty", "minStockThreshold", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "InventoryMovement": {
+      "title": "Inventory Ledger Movement",
+      "description": "Immutable stock movement ledger record tracing every quantity change.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "productId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "productName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "sku": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "type": { "type": "string", "enum": ["addition", "reduction", "adjustment", "damaged", "return", "sale", "purchase_receipt", "sale_cancel", "transfer"] },
+        "qtyChange": { "type": "number" },
+        "prevQty": { "type": "number" },
+        "newQty": { "type": "number" },
+        "unitCost": { "type": "number" },
+        "relatedType": { "type": "string", "maxLength": 40 },
+        "relatedId": { "type": "string", "maxLength": 128 },
+        "location": { "type": "string", "maxLength": 80 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "productId", "productName", "sku", "type", "qtyChange", "prevQty", "newQty", "unitCost", "userId", "userName", "createdAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Customer account with contact details, purchase totals, and receivable balance.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "email": { "type": "string", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 300 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "totalPurchases": { "type": "number" },
+        "totalPaid": { "type": "number" },
+        "outstandingBalance": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "name", "totalPurchases", "totalPaid", "outstandingBalance", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Supplier": {
+      "title": "Supplier",
+      "description": "Vendor/supplier record with contact details, purchase totals, and payable balance.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "contactName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 300 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "totalPurchases": { "type": "number" },
+        "totalPaid": { "type": "number" },
+        "outstandingBalance": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "name", "totalPurchases", "totalPaid", "outstandingBalance", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Sale": {
+      "title": "Sale Order",
+      "description": "Sales transaction record with validated line items, financial breakdown, and status locking.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "invoiceNumber": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "discountTotal": { "type": "number" },
+        "taxRate": { "type": "number" },
+        "taxAmount": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "cogsTotal": { "type": "number" },
+        "grossProfit": { "type": "number" },
+        "amountPaid": { "type": "number" },
+        "balanceDue": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["cash", "card", "transfer", "credit", "mixed"] },
+        "paymentStatus": { "type": "string", "enum": ["paid", "partial", "unpaid"] },
+        "status": { "type": "string", "enum": ["completed", "cancelled", "refunded"] },
+        "notes": { "type": "string", "maxLength": 400 },
+        "idempotencyKey": { "type": "string", "maxLength": 128 },
+        "saleDate": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "invoiceNumber", "customerName", "items", "subtotal", "discountTotal", "taxRate", "taxAmount", "totalAmount", "cogsTotal", "grossProfit", "amountPaid", "balanceDue", "paymentMethod", "paymentStatus", "status", "saleDate", "createdBy", "createdByName", "createdAt", "updatedAt"]
+    },
+    "Purchase": {
+      "title": "Purchase Order",
+      "description": "Supplier purchase order that increases inventory only when marked received.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "poNumber": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "supplierId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "supplierName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "taxAmount": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "amountPaid": { "type": "number" },
+        "balanceDue": { "type": "number" },
+        "status": { "type": "string", "enum": ["ordered", "received", "cancelled"] },
+        "paymentStatus": { "type": "string", "enum": ["paid", "partial", "unpaid"] },
+        "notes": { "type": "string", "maxLength": 400 },
+        "orderDate": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "receivedDate": { "type": "string", "maxLength": 10 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "poNumber", "supplierId", "supplierName", "items", "subtotal", "taxAmount", "totalAmount", "amountPaid", "balanceDue", "status", "paymentStatus", "orderDate", "createdBy", "createdByName", "createdAt", "updatedAt"]
+    },
+    "Payment": {
+      "title": "Payment Ledger Entry",
+      "description": "Immutable customer inflow or supplier outflow payment record.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "direction": { "type": "string", "enum": ["inflow", "outflow"] },
+        "entityType": { "type": "string", "enum": ["sale", "purchase"] },
+        "entityId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "referenceNumber": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "partyId": { "type": "string", "maxLength": 128 },
+        "partyName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "amount": { "type": "number" },
+        "method": { "type": "string", "enum": ["cash", "card", "transfer", "check", "other"] },
+        "notes": { "type": "string", "maxLength": 300 },
+        "paymentDate": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "idempotencyKey": { "type": "string", "maxLength": 128 },
+        "recordedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "recordedByName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "direction", "entityType", "entityId", "referenceNumber", "partyName", "amount", "method", "paymentDate", "recordedBy", "recordedByName", "createdAt"]
+    },
+    "Expense": {
+      "title": "Operating Expense",
+      "description": "Recorded business expense entry contributing to net profit reporting.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "vendor": { "type": "string", "maxLength": 120 },
+        "reference": { "type": "string", "maxLength": 80 },
+        "amount": { "type": "number" },
+        "expenseDate": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "paymentMethod": { "type": "string", "enum": ["cash", "card", "transfer", "other"] },
+        "status": { "type": "string", "enum": ["recorded", "voided"] },
+        "recordedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "recordedByName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "category", "description", "amount", "expenseDate", "paymentMethod", "status", "recordedBy", "recordedByName", "createdAt", "updatedAt"]
+    },
+    "Notification": {
+      "title": "Workspace Notification",
+      "description": "Operational alert for low stock, out-of-stock, sales, purchases, or payments.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "type": { "type": "string", "enum": ["low_stock", "out_of_stock", "sale", "purchase", "payment", "system"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "severity": { "type": "string", "enum": ["info", "warning", "critical"] },
+        "isRead": { "type": "boolean" },
+        "relatedPath": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "type", "title", "message", "severity", "isRead", "createdAt", "updatedAt"]
+    },
+    "ActivityLog": {
+      "title": "Audit Activity Log",
+      "description": "Immutable trail of business, inventory, financial, and RBAC actions.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "entityType": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "entityId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "actorUid", "actorName", "action", "entityType", "summary", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private authenticated user profile."
+    },
+    "/users/{userId}/memberships/{businessId}": {
+      "schema": { "$ref": "#/entities/UserMembership" },
+      "description": "User-scoped list of businesses the user belongs to."
+    },
+    "/invites/{inviteId}": {
+      "schema": { "$ref": "#/entities/Invite" },
+      "description": "Pending employee invitations indexed by email and businessId."
+    },
+    "/businesses/{businessId}": {
+      "schema": { "$ref": "#/entities/Business" },
+      "description": "Tenant business configuration and sequence counters."
+    },
+    "/businesses/{businessId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/BusinessMember" },
+      "description": "Authoritative tenant members, roles, and granular permissions."
+    },
+    "/businesses/{businessId}/skuRegistry/{skuKey}": {
+      "schema": { "$ref": "#/entities/SkuRegistryEntry" },
+      "description": "Per-business unique SKU lock records."
+    },
+    "/businesses/{businessId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Tenant-isolated product catalog."
+    },
+    "/businesses/{businessId}/inventoryMovements/{movementId}": {
+      "schema": { "$ref": "#/entities/InventoryMovement" },
+      "description": "Immutable inventory movement ledger."
+    },
+    "/businesses/{businessId}/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Tenant-isolated customers and credit balances."
+    },
+    "/businesses/{businessId}/suppliers/{supplierId}": {
+      "schema": { "$ref": "#/entities/Supplier" },
+      "description": "Tenant-isolated suppliers and payable balances."
+    },
+    "/businesses/{businessId}/sales/{saleId}": {
+      "schema": { "$ref": "#/entities/Sale" },
+      "description": "Tenant-isolated sales orders and invoice records."
+    },
+    "/businesses/{businessId}/purchases/{purchaseId}": {
+      "schema": { "$ref": "#/entities/Purchase" },
+      "description": "Tenant-isolated purchase orders."
+    },
+    "/businesses/{businessId}/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/Payment" },
+      "description": "Immutable payment inflow/outflow ledger."
+    },
+    "/businesses/{businessId}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/Expense" },
+      "description": "Tenant-isolated operating expenses."
+    },
+    "/businesses/{businessId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Tenant-isolated operational alerts."
+    },
+    "/businesses/{businessId}/activityLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Immutable tenant audit log."
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "INVMAN",
+  "description": "Multi-tenant business operations SaaS platform for inventory, sales, purchasing, customers, expenses, financial reporting, and role-based team management.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
