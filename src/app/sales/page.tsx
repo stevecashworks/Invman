@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   CreditCard,
   Eye,
   Plus,
@@ -9,12 +10,15 @@ import {
   Search,
   ShoppingCart,
   Trash2,
+  UserCheck,
+  UserPlus,
   Ban,
 } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { useAuth } from '@/components/AuthProvider';
 import {
   cancelOrRefundSale,
+  createParty,
   createSaleAtomic,
   fetchCollection,
   recordSalePayment,
@@ -51,6 +55,19 @@ interface CartLine {
   discount: string;
 }
 
+function normalizeCustomerName(value: string): string {
+  return value.trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+function collapseSpaces(value: string): string {
+  return value.trim().replace(/\s+/g, ' ');
+}
+
+function isWalkInName(value: string): boolean {
+  const n = normalizeCustomerName(value);
+  return n === '' || n === 'walk-in customer' || n === 'walk in customer' || n === 'walk-in';
+}
+
 export default function SalesPage() {
   const { activeBusiness, actor, can } = useAuth();
   const currency = activeBusiness?.currency || 'USD';
@@ -73,7 +90,11 @@ export default function SalesPage() {
   const [saving, setSaving] = useState(false);
   const [idempotencyKey, setIdempotencyKey] = useState('');
   const [selectedCustomerId, setSelectedCustomerId] = useState('');
-  const [walkInName, setWalkInName] = useState('Walk-in Customer');
+  const [customerInput, setCustomerInput] = useState('');
+  const [customerDropdownOpen, setCustomerDropdownOpen] = useState(false);
+  const [duplicatePrefix, setDuplicatePrefix] = useState('');
+  const [customerFormError, setCustomerFormError] = useState('');
+  const prefixInputRef = useRef<HTMLInputElement>(null);
   const [cartLines, setCartLines] = useState<CartLine[]>([]);
   const [orderDiscount, setOrderDiscount] = useState('0');
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'card' | 'transfer' | 'credit' | 'mixed'>('cash');
@@ -139,7 +160,10 @@ export default function SalesPage() {
   function openNewSale() {
     setIdempotencyKey(generateId('idem'));
     setSelectedCustomerId('');
-    setWalkInName('Walk-in Customer');
+    setCustomerInput('');
+    setCustomerDropdownOpen(false);
+    setDuplicatePrefix('');
+    setCustomerFormError('');
     setCartLines(products[0] ? [{ productId: products[0].id, qty: '1', discount: '0' }] : []);
     setOrderDiscount('0');
     setPaymentMethod('cash');
@@ -168,15 +192,117 @@ export default function SalesPage() {
     return { lineDetails, subtotal: roundMoney(subtotal), disc, tax, total };
   }, [cartLines, products, orderDiscount, taxRate]);
 
+  const selectedCustomer = useMemo(
+    () => customers.find((c) => c.id === selectedCustomerId) || null,
+    [customers, selectedCustomerId]
+  );
+
+  const customerLookup = useMemo(() => {
+    const cleaned = collapseSpaces(customerInput);
+    const normalized = normalizeCustomerName(cleaned);
+    const isWalkIn = isWalkInName(cleaned);
+
+    const suggestions = normalized
+      ? customers.filter((c) => normalizeCustomerName(c.name).includes(normalized)).slice(0, 6)
+      : customers.slice(0, 6);
+
+    const exactMatches =
+      !selectedCustomerId && !isWalkIn
+        ? customers.filter((c) => normalizeCustomerName(c.name) === normalized)
+        : [];
+
+    const cleanedPrefix = collapseSpaces(duplicatePrefix);
+    const prefixedName = cleanedPrefix && cleaned ? collapseSpaces(`${cleanedPrefix} ${cleaned}`) : '';
+    const prefixedConflict =
+      prefixedName && exactMatches.length > 0
+        ? customers.some((c) => normalizeCustomerName(c.name) === normalizeCustomerName(prefixedName))
+        : false;
+
+    const isNewCustomer = !selectedCustomerId && !isWalkIn && exactMatches.length === 0;
+
+    return {
+      cleaned,
+      isWalkIn,
+      suggestions,
+      exactMatches,
+      cleanedPrefix,
+      prefixedName,
+      prefixedConflict,
+      isNewCustomer,
+    };
+  }, [customers, customerInput, selectedCustomerId, duplicatePrefix]);
+
+  function selectExistingCustomer(customer: Customer) {
+    setSelectedCustomerId(customer.id);
+    setCustomerInput(customer.name);
+    setDuplicatePrefix('');
+    setCustomerFormError('');
+    setCustomerDropdownOpen(false);
+  }
+
+  function applyPrefixedName() {
+    if (!customerLookup.prefixedName) return;
+    if (customerLookup.prefixedName.length > 140) {
+      setCustomerFormError('Combined customer name must be 140 characters or fewer.');
+      return;
+    }
+    if (customerLookup.prefixedConflict) {
+      setCustomerFormError(`"${customerLookup.prefixedName}" also already exists. Please use a different prefix.`);
+      return;
+    }
+    setCustomerInput(customerLookup.prefixedName);
+    setDuplicatePrefix('');
+    setCustomerFormError('');
+    setCustomerDropdownOpen(false);
+  }
+
   async function handleCreateSale(e: React.FormEvent) {
     e.preventDefault();
     if (!activeBusiness || !actor) return;
     setError('');
     setNotice('');
+    setCustomerFormError('');
 
     if (cartLines.length === 0) {
       setError('Add at least one product line item.');
       return;
+    }
+
+    let resolvedCustomerId = selectedCustomerId || '';
+    let resolvedCustomerName = selectedCustomer?.name || 'Walk-in Customer';
+    let autoCreatedName = '';
+
+    if (!resolvedCustomerId) {
+      if (customerLookup.isWalkIn) {
+        resolvedCustomerName = 'Walk-in Customer';
+      } else if (customerLookup.exactMatches.length > 0) {
+        if (!customerLookup.cleanedPrefix) {
+          setCustomerFormError(
+            `A customer named "${customerLookup.cleaned}" already exists. Select the existing customer or add a prefix to distinguish this new customer.`
+          );
+          prefixInputRef.current?.focus();
+          return;
+        }
+        if (customerLookup.prefixedName.length > 140) {
+          setCustomerFormError('Combined customer name must be 140 characters or fewer.');
+          prefixInputRef.current?.focus();
+          return;
+        }
+        if (customerLookup.prefixedConflict) {
+          setCustomerFormError(
+            `"${customerLookup.prefixedName}" also already exists. Please choose a different prefix.`
+          );
+          prefixInputRef.current?.focus();
+          return;
+        }
+        resolvedCustomerName = customerLookup.prefixedName;
+      } else {
+        if (customerLookup.cleaned.length > 140) {
+          setCustomerFormError('Customer name must be 140 characters or fewer.');
+          return;
+        }
+        resolvedCustomerName = customerLookup.cleaned;
+      }
     }
 
     const paidNum =
@@ -186,13 +312,39 @@ export default function SalesPage() {
         ? cartPreview.total
         : Number(amountPaid);
 
-    const cust = customers.find((c) => c.id === selectedCustomerId);
     setSaving(true);
     try {
+      // Automatically create a new customer record when a non-walk-in name isn't in the DB yet
+      if (!resolvedCustomerId && !customerLookup.isWalkIn) {
+        const newCustId = await createParty(activeBusiness.id, 'customers', actor, {
+          name: resolvedCustomerName,
+        });
+        resolvedCustomerId = newCustId;
+        autoCreatedName = resolvedCustomerName;
+
+        // Bind immediately so a retry after e.g. stock error reuses the newly created customer
+        setSelectedCustomerId(newCustId);
+        setCustomerInput(resolvedCustomerName);
+        setDuplicatePrefix('');
+        setCustomers((prev) => [
+          ...prev,
+          {
+            id: newCustId,
+            businessId: activeBusiness.id,
+            name: resolvedCustomerName,
+            totalPurchases: 0,
+            totalPaid: 0,
+            outstandingBalance: 0,
+            status: 'active',
+            createdBy: actor.uid,
+          } as Customer,
+        ]);
+      }
+
       const created = await createSaleAtomic(activeBusiness.id, actor, {
         idempotencyKey,
-        customerId: selectedCustomerId || undefined,
-        customerName: cust?.name || walkInName.trim() || 'Walk-in Customer',
+        customerId: resolvedCustomerId || undefined,
+        customerName: resolvedCustomerName,
         lines: cartLines.map((l) => ({
           productId: l.productId,
           qty: Number(l.qty) || 0,
@@ -205,7 +357,11 @@ export default function SalesPage() {
         saleDate,
       });
       setCreateOpen(false);
-      setNotice(`Completed ${created.invoiceNumber}. Stock ledger and financial totals updated atomically.`);
+      setNotice(
+        autoCreatedName
+          ? `Added new customer "${autoCreatedName}" and completed ${created.invoiceNumber}. Stock ledger and financial totals updated atomically.`
+          : `Completed ${created.invoiceNumber}. Stock ledger and financial totals updated atomically.`
+      );
       setViewingSale(created);
       await loadData();
     } catch (err) {
@@ -469,27 +625,177 @@ export default function SalesPage() {
             wide
           >
             <form onSubmit={(e) => void handleCreateSale(e)} className="space-y-5">
-              <div className="grid sm:grid-cols-3 gap-4">
-                <div>
-                  <label className={labelClass} htmlFor="sale-cust">Customer</label>
-                  <select
-                    id="sale-cust"
-                    value={selectedCustomerId}
-                    onChange={(e) => setSelectedCustomerId(e.target.value)}
-                    className={inputClass}
-                  >
-                    <option value="">Walk-in Customer</option>
-                    {customers.map((c) => (
-                      <option key={c.id} value={c.id}>{c.name}</option>
-                    ))}
-                  </select>
-                </div>
-                {!selectedCustomerId && (
-                  <div>
-                    <label className={labelClass} htmlFor="sale-walkin">Customer name</label>
-                    <input id="sale-walkin" value={walkInName} onChange={(e) => setWalkInName(e.target.value)} className={inputClass} />
+              <div className="grid sm:grid-cols-3 gap-4 items-start">
+                <div className="sm:col-span-2 space-y-2">
+                  <label className={labelClass} htmlFor="sale-cust-input">
+                    Customer name
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="sale-cust-input"
+                      type="text"
+                      maxLength={140}
+                      autoComplete="off"
+                      value={customerInput}
+                      onFocus={() => setCustomerDropdownOpen(true)}
+                      onBlur={() => setCustomerDropdownOpen(false)}
+                      onChange={(e) => {
+                        setCustomerInput(e.target.value);
+                        if (selectedCustomerId) setSelectedCustomerId('');
+                        setDuplicatePrefix('');
+                        setCustomerFormError('');
+                        setCustomerDropdownOpen(true);
+                      }}
+                      placeholder="Leave blank for Walk-in Customer, or type a name"
+                      className={inputClass}
+                    />
+                    {selectedCustomer && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedCustomerId('');
+                          setCustomerInput('');
+                          setDuplicatePrefix('');
+                          setCustomerFormError('');
+                        }}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-medium text-[#64748B] hover:text-[#0F172A] cursor-pointer"
+                      >
+                        Change
+                      </button>
+                    )}
+
+                    {customerDropdownOpen && !selectedCustomerId && customerLookup.suggestions.length > 0 && (
+                      <div className="absolute z-20 mt-1 w-full rounded-lg border border-[#E2E8F0] bg-white shadow-lg overflow-hidden max-h-52 overflow-y-auto">
+                        <div className="px-3 py-1.5 text-[11px] font-medium text-[#64748B] bg-[#F8FAFC] border-b border-[#F1F5F9]">
+                          Existing customers
+                        </div>
+                        {customerLookup.suggestions.map((c) => (
+                          <button
+                            key={c.id}
+                            type="button"
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              selectExistingCustomer(c);
+                            }}
+                            className="w-full px-3 py-2 text-left text-sm hover:bg-[#F8FAFC] flex items-center justify-between gap-3 cursor-pointer"
+                          >
+                            <div className="min-w-0">
+                              <div className="font-medium text-[#0F172A] truncate">{c.name}</div>
+                              {(c.phone || c.email) && (
+                                <div className="text-xs text-[#64748B] truncate">
+                                  {[c.phone, c.email].filter(Boolean).join(' · ')}
+                                </div>
+                              )}
+                            </div>
+                            {c.outstandingBalance > 0 && (
+                              <span className="text-xs font-mono tabular-nums text-amber-700 whitespace-nowrap">
+                                Owes {formatMoney(c.outstandingBalance, currency)}
+                              </span>
+                            )}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                )}
+
+                  {/* Live customer status & duplicate-name prefix prompt */}
+                  {selectedCustomer ? (
+                    <div className="flex items-center gap-1.5 text-xs text-emerald-700">
+                      <UserCheck className="h-3.5 w-3.5 shrink-0" />
+                      <span>
+                        Linked to existing customer <span className="font-medium">{selectedCustomer.name}</span>
+                        {selectedCustomer.outstandingBalance > 0
+                          ? ` · Balance due: ${formatMoney(selectedCustomer.outstandingBalance, currency)}`
+                          : ''}
+                      </span>
+                    </div>
+                  ) : customerLookup.isWalkIn ? (
+                    <div className="text-xs text-[#64748B]">
+                      Recorded as an anonymous Walk-in Customer (no customer profile created).
+                    </div>
+                  ) : customerLookup.isNewCustomer ? (
+                    <div className="flex items-center gap-1.5 text-xs text-[#1D4ED8]">
+                      <UserPlus className="h-3.5 w-3.5 shrink-0" />
+                      <span>
+                        New customer — <span className="font-medium">&ldquo;{customerLookup.cleaned}&rdquo;</span> will be added to your directory on checkout.
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-3 space-y-2.5 text-xs">
+                      <div className="flex items-start gap-2 text-amber-900">
+                        <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+                        <div className="space-y-1 flex-1 min-w-0">
+                          <div className="font-semibold">
+                            Customer &ldquo;{customerLookup.cleaned}&rdquo; already exists
+                          </div>
+                          <p className="text-amber-800">
+                            Select the existing record if it&apos;s the same person, or add a prefix below to register a different customer with the same name.
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap gap-2">
+                        {customerLookup.exactMatches.map((match) => (
+                          <button
+                            key={match.id}
+                            type="button"
+                            onClick={() => selectExistingCustomer(match)}
+                            className="inline-flex items-center gap-1.5 rounded-md border border-amber-300 bg-white px-2.5 py-1.5 text-xs font-medium text-[#0F172A] hover:bg-amber-100/60 cursor-pointer"
+                          >
+                            <UserCheck className="h-3.5 w-3.5 text-emerald-700" />
+                            Use existing: {match.name}
+                            {match.phone ? ` (${match.phone})` : match.email ? ` (${match.email})` : ''}
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="border-t border-amber-200 pt-2.5 space-y-1.5">
+                        <label className="block font-medium text-amber-900" htmlFor="sale-cust-prefix">
+                          Add a prefix for a new customer
+                        </label>
+                        <div className="flex flex-col sm:flex-row gap-2">
+                          <input
+                            ref={prefixInputRef}
+                            id="sale-cust-prefix"
+                            type="text"
+                            maxLength={60}
+                            value={duplicatePrefix}
+                            onChange={(e) => {
+                              setDuplicatePrefix(e.target.value);
+                              setCustomerFormError('');
+                            }}
+                            placeholder="e.g. Mr., West Branch, Wholesale, VIP"
+                            className={`${inputClass} bg-white py-1.5 text-xs flex-1`}
+                          />
+                          <button
+                            type="button"
+                            disabled={!customerLookup.prefixedName || customerLookup.prefixedConflict}
+                            onClick={applyPrefixedName}
+                            className="rounded-lg border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-medium text-[#0F172A] hover:bg-[#F8FAFC] cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                          >
+                            Apply prefix
+                          </button>
+                        </div>
+                        {customerLookup.prefixedName && (
+                          <div
+                            className={`text-xs ${
+                              customerLookup.prefixedConflict ? 'text-red-700' : 'text-emerald-700'
+                            }`}
+                          >
+                            {customerLookup.prefixedConflict
+                              ? `"${customerLookup.prefixedName}" already exists too. Try a different prefix.`
+                              : `Will add new customer as "${customerLookup.prefixedName}"`}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {customerFormError && (
+                    <div className="text-xs font-medium text-red-700">{customerFormError}</div>
+                  )}
+                </div>
+
                 <div>
                   <label className={labelClass} htmlFor="sale-date">Sale date</label>
                   <input id="sale-date" type="date" required value={saleDate} onChange={(e) => setSaleDate(e.target.value)} className={inputClass} />
