@@ -37,7 +37,15 @@ export function SiteAdminLoginClient({ configured }: { configured: boolean }) {
         setError(data.error || 'Invalid site admin credentials.');
         return;
       }
-      router.push('/site-admin/dashboard');
+      const checkRes = await fetch('/api/site-admin/session', { cache: 'no-store' });
+      const checkData = (await checkRes.json()) as { authenticated?: boolean };
+      if (!checkData.authenticated) {
+        setError(
+          'Signed in, but your browser did not retain the session cookie. Ensure SITE_ADMIN_SESSION_SECRET is set in your host environment and third-party/site cookies are allowed.'
+        );
+        return;
+      }
+      router.replace('/site-admin/dashboard');
       router.refresh();
     } catch {
       setError('Unable to reach authentication server.');

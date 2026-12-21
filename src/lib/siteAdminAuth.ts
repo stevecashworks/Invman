@@ -19,6 +19,18 @@ const globalForAdmin = globalThis as typeof globalThis & {
 function getSessionSecret(): string {
   const fromEnv = process.env.SITE_ADMIN_SESSION_SECRET?.trim();
   if (fromEnv && fromEnv.length >= 16) return fromEnv;
+
+  const adminEmail = process.env.SITE_ADMIN_EMAIL?.trim().toLowerCase() || '';
+  const adminPassword = process.env.SITE_ADMIN_PASSWORD || '';
+  if (adminEmail && adminPassword) {
+    // Deterministic across serverless instances (e.g., Vercel) without hardcoding secrets.
+    // Rotating SITE_ADMIN_PASSWORD automatically invalidates existing sessions.
+    return crypto
+      .createHmac('sha256', adminPassword)
+      .update(`invman:site-admin-session:v1:${adminEmail}`, 'utf8')
+      .digest('hex');
+  }
+
   if (!globalForAdmin.__invmanSiteAdminSessionSecret) {
     globalForAdmin.__invmanSiteAdminSessionSecret = crypto.randomBytes(32).toString('hex');
   }
