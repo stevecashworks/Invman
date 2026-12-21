@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowRight, Building2, LogOut, ShieldCheck } from 'lucide-react';
 import { useAuth } from '@/components/AuthProvider';
+import { ThemeToggle } from '@/components/ThemeProvider';
 import {
   acceptWorkspaceInvite,
   createBusinessWorkspace,
@@ -212,7 +213,10 @@ export default function HomePage() {
       </div>
 
       {/* Right Interactive Auth / Onboarding Panel */}
-      <div className="lg:col-span-7 flex flex-col justify-center px-6 py-12 sm:px-12 lg:px-16">
+      <div className="lg:col-span-7 relative flex flex-col justify-center px-6 py-12 sm:px-12 lg:px-16">
+        <div className="absolute top-5 right-5 sm:top-6 sm:right-6">
+          <ThemeToggle />
+        </div>
         <div className="mx-auto w-full max-w-xl">
           <div className="lg:hidden mb-8">
             <div className="text-xl font-bold tracking-tight text-[#0F172A]">INVMAN</div>

@@ -6,6 +6,11 @@ import {
   ResponsiveContainer,
   BarChart,
   Bar,
+  ComposedChart,
+  Line,
+  PieChart,
+  Pie,
+  Cell,
   XAxis,
   YAxis,
   Tooltip,
@@ -14,6 +19,7 @@ import {
 import { Package, ShoppingCart, ArrowRight } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { useAuth } from '@/components/AuthProvider';
+import { useTheme } from '@/components/ThemeProvider';
 import {
   fetchCollection,
   type Expense,
@@ -52,8 +58,12 @@ const PRESETS: { id: DatePreset; label: string }[] = [
   { id: 'custom', label: 'Custom' },
 ];
 
+const PAYMENT_COLORS = ['#1D4ED8', '#0EA5E9', '#10B981', '#F59E0B', '#64748B'];
+const HEALTH_COLORS = ['#10B981', '#F59E0B', '#EF4444'];
+
 export default function DashboardPage() {
   const { activeBusiness, can } = useAuth();
+  const { isDark } = useTheme();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -143,13 +153,22 @@ export default function DashboardPage() {
 
     const netProfit = grossProfit - periodExpenses;
 
-    // Daily trend for chart
-    const dayMap = new Map<string, { date: string; revenue: number; profit: number }>();
+    // Daily trend for chart (Revenue, Gross Profit, Expenses)
+    const dayMap = new Map<string, { date: string; revenue: number; profit: number; expenses: number }>();
     for (const s of periodSales) {
       const key = s.saleDate.slice(0, 10);
-      const prev = dayMap.get(key) || { date: key, revenue: 0, profit: 0 };
+      const prev = dayMap.get(key) || { date: key, revenue: 0, profit: 0, expenses: 0 };
       prev.revenue += s.totalAmount;
       prev.profit += s.grossProfit;
+      dayMap.set(key, prev);
+    }
+    const periodExpenseItems = expenses.filter(
+      (e) => e.status === 'recorded' && isDateInRange(e.expenseDate, range.start, range.end)
+    );
+    for (const e of periodExpenseItems) {
+      const key = e.expenseDate.slice(0, 10);
+      const prev = dayMap.get(key) || { date: key, revenue: 0, profit: 0, expenses: 0 };
+      prev.expenses += e.amount;
       dayMap.set(key, prev);
     }
     const chartData = Array.from(dayMap.values())
@@ -159,7 +178,45 @@ export default function DashboardPage() {
         label: d.date.slice(5),
         revenue: Math.round(d.revenue * 100) / 100,
         profit: Math.round(d.profit * 100) / 100,
+        expenses: Math.round(d.expenses * 100) / 100,
       }));
+
+    // Payment method breakdown
+    const methodMap = new Map<string, number>();
+    for (const s of periodSales) {
+      const m = s.paymentMethod || 'cash';
+      methodMap.set(m, (methodMap.get(m) || 0) + s.totalAmount);
+    }
+    const paymentMethodData = Array.from(methodMap.entries())
+      .map(([name, value]) => ({
+        name: name.charAt(0).toUpperCase() + name.slice(1),
+        value: Math.round(value * 100) / 100,
+      }))
+      .sort((a, b) => b.value - a.value);
+
+    // Inventory health breakdown
+    const inventoryHealthData = [
+      { name: 'In stock', value: inStockCount, color: HEALTH_COLORS[0] },
+      { name: 'Low stock', value: lowStockCount, color: HEALTH_COLORS[1] },
+      { name: 'Out of stock', value: outOfStockCount, color: HEALTH_COLORS[2] },
+    ].filter((d) => d.value > 0);
+
+    // Category revenue breakdown
+    const productCategoryById = new Map<string, string>();
+    for (const p of products) {
+      productCategoryById.set(p.id, p.category || 'Uncategorized');
+    }
+    const catMap = new Map<string, number>();
+    for (const s of periodSales) {
+      for (const item of s.items) {
+        const cat = productCategoryById.get(item.productId) || 'Uncategorized';
+        catMap.set(cat, (catMap.get(cat) || 0) + item.lineTotal);
+      }
+    }
+    const categoryRevenueData = Array.from(catMap.entries())
+      .map(([name, value]) => ({ name, value: Math.round(value * 100) / 100 }))
+      .sort((a, b) => b.value - a.value)
+      .slice(0, 6);
 
     // Best-selling products
     const productStats = new Map<string, { name: string; sku: string; qty: number; revenue: number }>();
@@ -194,6 +251,9 @@ export default function DashboardPage() {
       receivables,
       payables,
       chartData,
+      paymentMethodData,
+      inventoryHealthData,
+      categoryRevenueData,
       topProducts,
       recentSales: sales.slice(0, 6),
     };
@@ -363,42 +423,48 @@ export default function DashboardPage() {
           {/* Chart & Top Products */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <section className="lg:col-span-7 bg-white border border-[#E2E8F0] rounded-xl p-5 flex flex-col">
-              <div className="flex items-center justify-between mb-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                 <div>
-                  <h2 className="text-sm font-semibold text-[#0F172A]">Revenue &amp; gross profit</h2>
-                  <p className="text-xs text-[#64748B]">Daily completed sales breakdown</p>
+                  <h2 className="text-sm font-semibold text-[#0F172A]">Revenue, profit &amp; expenses</h2>
+                  <p className="text-xs text-[#64748B]">Daily sales performance vs operating costs</p>
                 </div>
-                <div className="text-xs text-[#64748B] flex items-center gap-3">
+                <div className="text-xs text-[#64748B] flex flex-wrap items-center gap-3">
                   <span className="flex items-center gap-1.5">
                     <span className="h-2.5 w-2.5 rounded-sm bg-[#1D4ED8]" /> Revenue
                   </span>
                   <span className="flex items-center gap-1.5">
-                    <span className="h-2.5 w-2.5 rounded-sm bg-[#0F172A]" /> Gross profit
+                    <span className="h-2.5 w-2.5 rounded-sm bg-[#10B981]" /> Gross profit
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <span className="h-0.5 w-3 bg-[#F59E0B]" /> Expenses
                   </span>
                 </div>
               </div>
               {metrics.chartData.length === 0 ? (
                 <div className="flex-1 min-h-[240px] flex items-center justify-center text-sm text-[#64748B]">
-                  No completed sales recorded in this date range.
+                  No sales or expenses recorded in this date range.
                 </div>
               ) : (
                 <div className="h-[260px] w-full">
                   <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={metrics.chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
-                      <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#64748B' }} axisLine={false} tickLine={false} />
-                      <YAxis tick={{ fontSize: 11, fill: '#64748B' }} axisLine={false} tickLine={false} width={58} />
+                    <ComposedChart data={metrics.chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#1F2937' : '#E2E8F0'} vertical={false} />
+                      <XAxis dataKey="label" tick={{ fontSize: 11, fill: isDark ? '#94A3B8' : '#64748B' }} axisLine={false} tickLine={false} />
+                      <YAxis tick={{ fontSize: 11, fill: isDark ? '#94A3B8' : '#64748B' }} axisLine={false} tickLine={false} width={58} />
                       <Tooltip
                         formatter={(val) => formatMoney(Number(val ?? 0), currency)}
                         contentStyle={{
                           borderRadius: '8px',
-                          border: '1px solid #E2E8F0',
+                          backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
+                          border: `1px solid ${isDark ? '#334155' : '#E2E8F0'}`,
+                          color: isDark ? '#F8FAFC' : '#0F172A',
                           fontSize: '12px',
                         }}
                       />
                       <Bar dataKey="revenue" name="Revenue" fill="#1D4ED8" radius={[3, 3, 0, 0]} />
-                      <Bar dataKey="profit" name="Gross Profit" fill="#0F172A" radius={[3, 3, 0, 0]} />
-                    </BarChart>
+                      <Bar dataKey="profit" name="Gross Profit" fill="#10B981" radius={[3, 3, 0, 0]} />
+                      <Line type="monotone" dataKey="expenses" name="Expenses" stroke="#F59E0B" strokeWidth={2} dot={{ r: 3 }} />
+                    </ComposedChart>
                   </ResponsiveContainer>
                 </div>
               )}
@@ -445,6 +511,165 @@ export default function DashboardPage() {
                       ))}
                     </tbody>
                   </table>
+                </div>
+              )}
+            </section>
+          </div>
+
+          {/* Secondary Overview Analytics Charts */}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <section className="bg-white border border-[#E2E8F0] rounded-xl p-5 flex flex-col">
+              <h2 className="text-sm font-semibold text-[#0F172A]">Sales by payment method</h2>
+              <p className="text-xs text-[#64748B] mb-4">Distribution in selected period</p>
+              {metrics.paymentMethodData.length === 0 ? (
+                <div className="flex-1 min-h-[200px] flex items-center justify-center text-xs text-[#64748B]">
+                  No sales recorded in this period.
+                </div>
+              ) : (
+                <div className="flex flex-col items-center gap-3">
+                  <div className="h-[180px] w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie
+                          data={metrics.paymentMethodData}
+                          dataKey="value"
+                          nameKey="name"
+                          innerRadius={48}
+                          outerRadius={74}
+                          paddingAngle={3}
+                        >
+                          {metrics.paymentMethodData.map((_, idx) => (
+                            <Cell key={idx} fill={PAYMENT_COLORS[idx % PAYMENT_COLORS.length]} />
+                          ))}
+                        </Pie>
+                        <Tooltip
+                          formatter={(val) => formatMoney(Number(val ?? 0), currency)}
+                          contentStyle={{
+                            borderRadius: '8px',
+                            backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
+                            border: `1px solid ${isDark ? '#334155' : '#E2E8F0'}`,
+                            color: isDark ? '#F8FAFC' : '#0F172A',
+                            fontSize: '12px',
+                          }}
+                        />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  </div>
+                  <div className="w-full space-y-1.5 text-xs">
+                    {metrics.paymentMethodData.map((entry, idx) => (
+                      <div key={entry.name} className="flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-2 text-[#475569]">
+                          <span
+                            className="h-2.5 w-2.5 rounded-sm shrink-0"
+                            style={{ backgroundColor: PAYMENT_COLORS[idx % PAYMENT_COLORS.length] }}
+                          />
+                          {entry.name}
+                        </span>
+                        <span className="font-mono tabular-nums font-medium text-[#0F172A]">
+                          {formatMoney(entry.value, currency)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </section>
+
+            <section className="bg-white border border-[#E2E8F0] rounded-xl p-5 flex flex-col">
+              <h2 className="text-sm font-semibold text-[#0F172A]">Inventory health</h2>
+              <p className="text-xs text-[#64748B] mb-4">Active SKU stock availability</p>
+              {metrics.inventoryHealthData.length === 0 ? (
+                <div className="flex-1 min-h-[200px] flex items-center justify-center text-xs text-[#64748B]">
+                  Add active products to view stock health.
+                </div>
+              ) : (
+                <div className="flex flex-col items-center gap-3">
+                  <div className="h-[180px] w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie
+                          data={metrics.inventoryHealthData}
+                          dataKey="value"
+                          nameKey="name"
+                          innerRadius={48}
+                          outerRadius={74}
+                          paddingAngle={3}
+                        >
+                          {metrics.inventoryHealthData.map((entry, idx) => (
+                            <Cell key={idx} fill={entry.color} />
+                          ))}
+                        </Pie>
+                        <Tooltip
+                          formatter={(val) => `${formatNumber(Number(val ?? 0))} SKUs`}
+                          contentStyle={{
+                            borderRadius: '8px',
+                            backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
+                            border: `1px solid ${isDark ? '#334155' : '#E2E8F0'}`,
+                            color: isDark ? '#F8FAFC' : '#0F172A',
+                            fontSize: '12px',
+                          }}
+                        />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  </div>
+                  <div className="w-full space-y-1.5 text-xs">
+                    {metrics.inventoryHealthData.map((entry) => (
+                      <div key={entry.name} className="flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-2 text-[#475569]">
+                          <span
+                            className="h-2.5 w-2.5 rounded-sm shrink-0"
+                            style={{ backgroundColor: entry.color }}
+                          />
+                          {entry.name}
+                        </span>
+                        <span className="font-mono tabular-nums font-medium text-[#0F172A]">
+                          {formatNumber(entry.value)} SKUs
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </section>
+
+            <section className="bg-white border border-[#E2E8F0] rounded-xl p-5 flex flex-col md:col-span-2 lg:col-span-1">
+              <h2 className="text-sm font-semibold text-[#0F172A]">Revenue by category</h2>
+              <p className="text-xs text-[#64748B] mb-4">Top product categories</p>
+              {metrics.categoryRevenueData.length === 0 ? (
+                <div className="flex-1 min-h-[200px] flex items-center justify-center text-xs text-[#64748B]">
+                  Category sales will plot once orders exist.
+                </div>
+              ) : (
+                <div className="h-[220px] w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart
+                      data={metrics.categoryRevenueData}
+                      layout="vertical"
+                      margin={{ top: 4, right: 12, left: 8, bottom: 0 }}
+                    >
+                      <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#1F2937' : '#E2E8F0'} horizontal={false} />
+                      <XAxis type="number" tick={{ fontSize: 10, fill: isDark ? '#94A3B8' : '#64748B' }} axisLine={false} tickLine={false} />
+                      <YAxis
+                        type="category"
+                        dataKey="name"
+                        width={88}
+                        tick={{ fontSize: 11, fill: isDark ? '#CBD5E1' : '#334155' }}
+                        axisLine={false}
+                        tickLine={false}
+                      />
+                      <Tooltip
+                        formatter={(val) => formatMoney(Number(val ?? 0), currency)}
+                        contentStyle={{
+                          borderRadius: '8px',
+                          backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
+                          border: `1px solid ${isDark ? '#334155' : '#E2E8F0'}`,
+                          color: isDark ? '#F8FAFC' : '#0F172A',
+                          fontSize: '12px',
+                        }}
+                      />
+                      <Bar dataKey="value" name="Revenue" fill="#1D4ED8" radius={[0, 4, 4, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
                 </div>
               )}
             </section>

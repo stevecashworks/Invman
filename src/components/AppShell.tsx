@@ -19,9 +19,13 @@ import {
   Menu,
   X,
   ChevronDown,
+  CreditCard,
+  AlertTriangle,
 } from 'lucide-react';
 import { useAuth } from './AuthProvider';
+import { ThemeToggle } from './ThemeProvider';
 import { ROLE_LABELS, type Permission } from '@/lib/permissions';
+import type { ComputedSubscriptionState } from '@/lib/billingTypes';
 
 interface NavItem {
   href: string;
@@ -41,6 +45,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: '/reports', label: 'Reports', icon: BarChart3, permission: 'reports.view' },
   { href: '/team', label: 'Team & Access', icon: ShieldCheck, permission: 'employees.view' },
   { href: '/activity', label: 'Alerts & Log', icon: Bell },
+  { href: '/billing', label: 'Billing', icon: CreditCard },
   { href: '/settings', label: 'Settings', icon: Settings, permission: 'settings.manage' },
 ];
 
@@ -59,6 +64,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     logOut,
   } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [subscription, setSubscription] = useState<ComputedSubscriptionState | null>(null);
+  const [bannerDismissed, setBannerDismissed] = useState(false);
 
   useEffect(() => {
     if (authReady && !user) {
@@ -67,6 +74,34 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       router.replace('/');
     }
   }, [authReady, user, workspaceLoading, activeBusiness, router]);
+
+  useEffect(() => {
+    let active = true;
+    async function loadSubscription() {
+      if (!user || !activeBusiness) return;
+      try {
+        const token = await user.getIdToken();
+        const params = new URLSearchParams({
+          businessId: activeBusiness.id,
+          businessName: activeBusiness.name,
+        });
+        const res = await fetch(`/api/billing/subscription?${params.toString()}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!res.ok) return;
+        const data = (await res.json()) as { subscription?: ComputedSubscriptionState };
+        if (active && data.subscription) {
+          setSubscription(data.subscription);
+        }
+      } catch {
+        // Non-blocking banner fetch
+      }
+    }
+    void loadSubscription();
+    return () => {
+      active = false;
+    };
+  }, [user, activeBusiness, pathname]);
 
   if (!authReady || workspaceLoading || !user || !activeBusiness || !activeMember) {
     return (
@@ -156,7 +191,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 }`}
               >
                 <Icon className="h-4 w-4 shrink-0" />
-                <span className="truncate">{item.label}</span>
+                <span className="truncate flex-1">{item.label}</span>
+                {item.href === '/billing' &&
+                  subscription &&
+                  (subscription.isExpired || subscription.isExpiringSoon || subscription.status === 'suspended') && (
+                    <span
+                      className={`h-2 w-2 rounded-full shrink-0 ${
+                        subscription.isExpired || subscription.status === 'suspended'
+                          ? 'bg-red-400'
+                          : 'bg-amber-400'
+                      }`}
+                      title="Subscription needs attention"
+                    />
+                  )}
               </Link>
             );
           })}
@@ -198,7 +245,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0">
+            <ThemeToggle />
             {can('sales.create') && (
               <Link
                 href="/sales?new=1"
@@ -209,6 +257,54 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             )}
           </div>
         </header>
+
+        {/* Subscription Expiry / Alert Notification Banner */}
+        {subscription &&
+          !bannerDismissed &&
+          pathname !== '/billing' &&
+          (subscription.isExpiringSoon || subscription.isExpired || subscription.status === 'suspended') && (
+            <div
+              className={`border-b px-4 sm:px-6 lg:px-8 py-2.5 no-print ${
+                subscription.isExpired || subscription.status === 'suspended'
+                  ? 'bg-red-50 border-red-200 text-red-700'
+                  : 'bg-amber-50/70 border-amber-200 text-amber-900'
+              }`}
+            >
+              <div className="max-w-[1400px] mx-auto flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm">
+                <div className="flex items-center gap-2 min-w-0">
+                  <AlertTriangle className="h-4 w-4 shrink-0" />
+                  <span className="font-medium">
+                    {subscription.status === 'suspended'
+                      ? 'Your workspace subscription is suspended.'
+                      : subscription.isExpired
+                      ? 'Your subscription has expired. Renew now to keep uninterrupted access.'
+                      : `Your ${subscription.cycle === 'trial' ? 'free trial' : 'subscription'} expires in ${subscription.daysRemaining} ${subscription.daysRemaining === 1 ? 'day' : 'days'}.`}
+                    {subscription.pendingPayment && ' Payment submission is pending site-admin review.'}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <Link
+                    href="/billing"
+                    className={`rounded-md px-3 py-1 text-xs font-semibold transition-colors ${
+                      subscription.isExpired || subscription.status === 'suspended'
+                        ? 'bg-red-700 text-white hover:bg-red-800'
+                        : 'bg-amber-600 text-white hover:bg-amber-700'
+                    }`}
+                  >
+                    {subscription.pendingPayment ? 'View billing' : 'Renew plan'}
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => setBannerDismissed(true)}
+                    className="p-1 opacity-70 hover:opacity-100 cursor-pointer"
+                    aria-label="Dismiss subscription notice"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
         <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 max-w-[1400px] w-full mx-auto">
           {children}

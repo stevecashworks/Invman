@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme inline {
   --font-display: var(--font-jakarta), system-ui, sans-serif;
   --font-sans: var(--font-dm-sans), system-ui, sans-serif;
@@ -23,11 +25,154 @@
     color: #0F172A;
     font-family: var(--font-dm-sans), system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
+    transition: background-color 150ms ease, color 150ms ease;
+  }
+
+  html.dark,
+  html.dark body {
+    background-color: #0B1120;
+    color: #F8FAFC;
+    color-scheme: dark;
   }
 
   h1, h2, h3, h4 {
     font-family: var(--font-jakarta), system-ui, sans-serif;
   }
+}
+
+/* Harmonized dark-mode token overrides so existing light-coded workspace pages
+   automatically adapt with high contrast while preserving navy sidebars and CTAs. */
+html.dark .bg-\[\#F7F8FA\] {
+  background-color: #0B1120;
+}
+html.dark .bg-white {
+  background-color: #111827;
+}
+html.dark .bg-\[\#F8FAFC\] {
+  background-color: #1A2332;
+}
+html.dark .bg-\[\#EEF2F6\] {
+  background-color: #1E293B;
+}
+html.dark .bg-\[\#F1F5F9\] {
+  background-color: #1E293B;
+}
+html.dark .hover\:bg-\[\#F8FAFC\]:hover {
+  background-color: #1E293B;
+}
+html.dark .hover\:bg-\[\#F1F5F9\]:hover {
+  background-color: #1E293B;
+}
+html.dark .hover\:bg-\[\#EEF2F6\]:hover {
+  background-color: #273549;
+}
+html.dark .border-\[\#E2E8F0\] {
+  border-color: #1F2937;
+}
+html.dark .border-\[\#F1F5F9\] {
+  border-color: #1F2937;
+}
+html.dark .border-\[\#CBD5E1\] {
+  border-color: #334155;
+}
+html.dark .divide-\[\#F1F5F9\] > :not(:last-child) {
+  border-color: #1F2937;
+}
+html.dark .divide-\[\#E2E8F0\] > :not(:last-child) {
+  border-color: #1F2937;
+}
+html.dark .text-\[\#0F172A\] {
+  color: #F8FAFC;
+}
+html.dark .text-\[\#334155\] {
+  color: #E2E8F0;
+}
+html.dark .text-\[\#475569\] {
+  color: #CBD5E1;
+}
+html.dark .text-\[\#64748B\] {
+  color: #94A3B8;
+}
+html.dark .hover\:text-\[\#0F172A\]:hover {
+  color: #FFFFFF;
+}
+html.dark .text-emerald-700 {
+  color: #34D399;
+}
+html.dark .text-amber-700 {
+  color: #FBBF24;
+}
+html.dark .text-amber-800 {
+  color: #FCD34D;
+}
+html.dark .text-amber-900 {
+  color: #FEF3C7;
+}
+html.dark .bg-amber-50\/70 {
+  background-color: rgba(120, 53, 15, 0.25);
+}
+html.dark .border-amber-200 {
+  border-color: rgba(245, 158, 11, 0.35);
+}
+html.dark .border-amber-300 {
+  border-color: rgba(245, 158, 11, 0.45);
+}
+html.dark .text-red-700 {
+  color: #F87171;
+}
+html.dark .bg-red-50 {
+  background-color: rgba(127, 29, 29, 0.25);
+}
+html.dark .border-red-200 {
+  border-color: rgba(248, 113, 113, 0.35);
+}
+html.dark .text-blue-700,
+html.dark .text-\[\#1D4ED8\] {
+  color: #60A5FA;
+}
+html.dark .bg-blue-50 {
+  background-color: rgba(29, 78, 216, 0.2);
+}
+html.dark .border-blue-200 {
+  border-color: rgba(96, 165, 250, 0.35);
+}
+html.dark input:not([type="checkbox"]):not([type="radio"]),
+html.dark select,
+html.dark textarea {
+  background-color: #0F172A;
+  color: #F8FAFC;
+  border-color: #334155;
+}
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #64748B;
+}
+html.dark button.bg-white,
+html.dark a.bg-white {
+  background-color: #1E293B;
+  color: #F8FAFC;
+  border-color: #334155;
+}
+html.dark button.bg-white:hover,
+html.dark a.bg-white:hover {
+  background-color: #273549;
+}
+html.dark .bg-\[\#0F172A\].text-white {
+  background-color: #1D4ED8;
+  color: #FFFFFF;
+}
+html.dark .bg-\[\#0F172A\].text-white:hover {
+  background-color: #2563EB;
+}
+html.dark aside.bg-\[\#0F172A\] {
+  background-color: #080E1A;
+  border-color: #1E293B;
+}
+html.dark .bg-emerald-50 {
+  background-color: rgba(6, 78, 59, 0.25);
+}
+html.dark .border-emerald-200 {
+  border-color: rgba(52, 211, 153, 0.35);
 }
 
 .tabular-nums {
@@ -40,6 +185,7 @@
   }
   body {
     background: #FFFFFF !important;
+    color: #0F172A !important;
   }
   .print-only-full {
     margin: 0 !important;
